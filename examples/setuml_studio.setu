@@ -1,0 +1,135 @@
+# SetuML Studio — Real Local AI Trainer & Web App Generator
+# Zero fake hardware: trains a real neural linear model using matrix calculus
+# and generates an interactive HTML5 dashboard (`setuml_dashboard.html`).
+
+allow console, files
+
+rule safe_training:
+    must lr <= 0.2
+    no net
+
+rule privacy_only:
+    no net
+
+on gpu
+to train_step(X [6, 3], y [6, 1], weights [3, 1], lr num) under safe_training:
+    preds = X dot weights
+    errors = preds - y
+    grad = transpose(X) dot errors
+    step = grad * (lr / 6)
+    give weights - step
+
+on gpu
+to compute_loss(X [6, 3], y [6, 1], weights [3, 1]) under privacy_only:
+    preds = X dot weights
+    errors = preds - y
+    give tensor_mean(errors * errors)
+
+say "================================================="
+say " SetuML Studio: Local AI Model Trainer (v0.1)"
+say " Privacy Mode: ON (compiler rule: no net)"
+say "================================================="
+
+# Dataset X [6 students, 3 features: study_hours/10, attendance/100, bias=1.0]
+X = ones(6, 3)
+tensor_set(X, 0, 0, 0.20)
+tensor_set(X, 0, 1, 0.55)
+tensor_set(X, 1, 0, 0.35)
+tensor_set(X, 1, 1, 0.65)
+tensor_set(X, 2, 0, 0.50)
+tensor_set(X, 2, 1, 0.75)
+tensor_set(X, 3, 0, 0.65)
+tensor_set(X, 3, 1, 0.80)
+tensor_set(X, 4, 0, 0.80)
+tensor_set(X, 4, 1, 0.90)
+tensor_set(X, 5, 0, 0.95)
+tensor_set(X, 5, 1, 0.95)
+
+# Target exam scores y [6, 1] normalized 0.0 -> 1.0
+y = zeros(6, 1)
+tensor_set(y, 0, 0, 0.42)
+tensor_set(y, 1, 0, 0.56)
+tensor_set(y, 2, 0, 0.70)
+tensor_set(y, 3, 0, 0.80)
+tensor_set(y, 4, 0, 0.91)
+tensor_set(y, 5, 0, 0.98)
+
+weights = zeros(3, 1)
+lr = 0.15
+loss_points = "["
+
+epoch = 1
+repeat 250 times:
+    weights = train_step(X, y, weights, lr)
+    loss = compute_loss(X, y, weights)
+
+    if epoch == 1 or epoch == 25 or epoch == 50 or epoch == 100 or epoch == 150 or epoch == 200 or epoch == 250:
+        say "Epoch " + to_text(epoch) + " -> MSE Loss: " + to_text(loss)
+        if epoch > 1:
+            loss_points = loss_points + ","
+        loss_points = loss_points + to_text(loss)
+
+    epoch = epoch + 1
+
+loss_points = loss_points + "]"
+
+w_study = tensor_get(weights, 0, 0)
+w_attend = tensor_get(weights, 1, 0)
+w_bias = tensor_get(weights, 2, 0)
+
+say "-------------------------------------------------"
+say "Training Complete! Learned Model Weights:"
+say "  w_study  = " + to_text(w_study)
+say "  w_attend = " + to_text(w_attend)
+say "  w_bias   = " + to_text(w_bias)
+
+# Test prediction on a new student: 7.5 hrs study, 85% attendance
+test_score = (0.75 * w_study + 0.85 * w_attend + w_bias) * 100
+say "Test Prediction (7.5h study, 85% attend): " + to_text(test_score) + "%"
+
+# Build a real standalone Interactive Web App (HTML + Canvas + JS)
+html = "<!DOCTYPE html><html lang='en'><head><meta charset='UTF-8'>"
+html = html + "<title>SetuML Studio — Trained AI Dashboard</title>"
+html = html + "<style>"
+html = html + "body{font-family:system-ui,-apple-system,sans-serif;background:#0b1020;color:#e5e7eb;margin:0;padding:32px;}"
+html = html + ".wrap{max-width:860px;margin:0 auto;}"
+html = html + ".badge{display:inline-block;background:#1e293b;color:#38bdf8;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:600;}"
+html = html + "h1{margin:12px 0 6px;font-size:28px;} p.sub{color:#94a3b8;margin-top:0;}"
+html = html + ".grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px;}"
+html = html + ".card{background:#111827;border:1px solid #1f2937;border-radius:14px;padding:20px;}"
+html = html + ".big{font-size:38px;font-weight:700;color:#34d399;margin:10px 0;}"
+html = html + "label{display:block;margin:14px 0 6px;color:#cbd5e1;font-size:14px;}"
+html = html + "input[type=range]{width:100%;accent-color:#38bdf8;}"
+html = html + ".weights{font-family:monospace;font-size:13px;color:#93c5fd;background:#0f172a;padding:12px;border-radius:8px;margin-top:12px;}"
+html = html + "canvas{width:100%;height:200px;background:#0f172a;border-radius:10px;}"
+html = html + "</style></head><body><div class='wrap'>"
+html = html + "<span class='badge'>Compiled &amp; Trained Locally in Setu v0.1 (no net)</span>"
+html = html + "<h1>SetuML Studio — Student Score AI</h1>"
+html = html + "<p class='sub'>Weights trained via Setu native matrix gradient descent and exported directly to this web app.</p>"
+html = html + "<div class='grid'>"
+html = html + "<div class='card'><h3>Interactive AI Predictor</h3>"
+html = html + "<label>Study Hours / Day: <b id='hs'>7.5</b> hrs</label>"
+html = html + "<input id='study' type='range' min='0' max='10' step='0.5' value='7.5' oninput='calc()'>"
+html = html + "<label>Attendance: <b id='ha'>85</b>%</label>"
+html = html + "<input id='attend' type='range' min='40' max='100' step='1' value='85' oninput='calc()'>"
+html = html + "<div class='big' id='pred'>--%</div>"
+html = html + "<div class='weights'>w_study=" + to_text(w_study) + " | w_attend=" + to_text(w_attend) + " | bias=" + to_text(w_bias) + "</div></div>"
+html = html + "<div class='card'><h3>Training Loss Curve (250 Epochs)</h3><canvas id='chart' width='380' height='200'></canvas></div>"
+html = html + "</div></div>"
+html = html + "<script>"
+html = html + "const W0=" + to_text(w_study) + ",W1=" + to_text(w_attend) + ",B=" + to_text(w_bias) + ";"
+html = html + "const losses=" + loss_points + ";"
+html = html + "function calc(){const s=+study.value,a=+attend.value;hs.textContent=s;ha.textContent=a;"
+html = html + "let p=((s/10)*W0+(a/100)*W1+B)*100;p=Math.max(0,Math.min(100,p));pred.textContent=p.toFixed(1)+'%';}"
+html = html + "calc();const c=chart.getContext('2d');const mx=Math.max(...losses);"
+html = html + "c.strokeStyle='#38bdf8';c.lineWidth=3;c.beginPath();"
+html = html + "losses.forEach((v,i)=>{const x=20+(i/(losses.length-1))*340;const y=180-(v/mx)*150;"
+html = html + "if(i===0)c.moveTo(x,y);else c.lineTo(x,y);});c.stroke();"
+html = html + "c.fillStyle='#94a3b8';c.font='12px sans-serif';c.fillText('Start: '+losses[0].toFixed(4),20,22);"
+html = html + "c.fillText('Final: '+losses[losses.length-1].toFixed(4),250,22);"
+html = html + "</script></body></html>"
+
+saved = write_file("setuml_dashboard.html", html)
+if saved:
+    say "Generated interactive web app -> setuml_dashboard.html"
+say "================================================="

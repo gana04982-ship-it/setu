@@ -1,0 +1,24 @@
+name: Setu Compiler CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-run:
+    strategy:
+      matrix:
+        os: [ ubuntu-latest, windows-latest ]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Run compiler unit & integration tests
+        run: cargo test --verbose
+      - name: Build release compiler
+        run: cargo build --release
+      - name: Run SetuML Studio end-to-end
+        run: cargo run --release -- run examples/setuml_studio.setu

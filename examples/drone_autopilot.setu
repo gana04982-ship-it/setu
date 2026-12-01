@@ -1,0 +1,90 @@
+# Autonomous Medical Delivery Drone in Setu
+# Showcases: AI Vision (GPU) + Cloud Route Goal + Real-Time Safety Laws (Robot)
+
+allow console, motors
+
+# Unbreakable compiler-enforced safety laws
+rule drone_safety:
+    must speed <= 15 mps
+    must altitude >= 5 meters
+    no net
+
+# 1. AI Perception Model (runs on GPU)
+on gpu
+to scan_obstacles(sensor_patch [1, 64], vision_weights [64, 4]):
+    logits = sensor_patch dot vision_weights
+    give tensor_mean(logits)
+
+# 2. Cloud Mission Planner (uses Goal + Physics Units)
+on cloud
+to recommend_speed(wind mps):
+    goal "Choose safe cruise speed that handles headwind without draining battery":
+        must output >= 4 mps
+        must output <= 15 mps
+
+    if wind > 10 mps:
+        give 7 mps
+    elif wind > 6 mps:
+        give 10 mps
+    else:
+        give 13 mps
+
+# 3. Real-Time Flight Reflex Controller (runs on Robot, zero GC pauses)
+on robot
+to fly_step(altitude meters, speed mps, obstacle_score num) under drone_safety, fast:
+    safe_speed = speed
+    if obstacle_score > 0.75:
+        say "  [AI ALERT] Obstacle detected ahead! Slowing down."
+        safe_speed = 4 mps
+
+    send_motor(altitude, safe_speed)
+    give safe_speed
+
+# --- Run Autonomous Delivery Mission ---
+say "=========================================="
+say " SETU DRONE AUTOPILOT: MEDICAL DELIVERY"
+say "=========================================="
+
+altitude = 18 meters
+battery = 100 percent
+distance_left = 400 meters
+
+vision_weights = fill(64, 4, 0.015)
+
+say "Running 4-checkpoint flight simulation..."
+
+checkpoint = 1
+for wind_raw in [3, 7, 11, 4]:
+    say "------------------------------------------"
+    say "Checkpoint:"
+    say checkpoint
+
+    wind = wind_raw * 1 mps
+    say "Wind speed:"
+    say wind
+
+    # Simulate changing camera sensor patch intensity per checkpoint
+    sensor_intensity = 0.4
+    if checkpoint == 3:
+        sensor_intensity = 1.2
+
+    patch = fill(1, 64, sensor_intensity)
+    obstacle_score = scan_obstacles(patch, vision_weights)
+    say "AI obstacle score:"
+    say obstacle_score
+
+    cruise = recommend_speed(wind)
+    actual_speed = fly_step(altitude, cruise, obstacle_score)
+
+    battery = battery - 6 percent
+    distance_left = distance_left - 100 meters
+    checkpoint = checkpoint + 1
+
+    say "Battery remaining:"
+    say battery
+    say "Distance to hospital:"
+    say distance_left
+
+say "=========================================="
+say "MISSION COMPLETE: Medical payload landed!"
+say "=========================================="

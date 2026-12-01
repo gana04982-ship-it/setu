@@ -1,0 +1,11 @@
+# Rust build artifacts & compiled Setu outputs
+/target/
+*.exe
+*.c
+*.o
+
+# Generated app output
+/setuml_dashboard.html
+
+# Local Windows toolchain override (keep CI & cross-platform builds clean)
+/rust-toolchain.toml

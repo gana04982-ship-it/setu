@@ -1,0 +1,27 @@
+# Complete runnable Setu AI + Robotics demo!
+allow console, motors
+
+rule safe_robot:
+    must speed <= 2 mps
+    no net
+
+on robot
+to move_arm(target meters, speed mps) under safe_robot, fast:
+    say "Checking arm target and speed..."
+    send_motor(target, speed)
+
+on gpu
+to predict(weights [128, 64], input [32, 128]):
+    output = input dot weights
+    give output
+
+say "=== Setu v0.1 Native Run ==="
+move_arm(3 meters, 1.5 mps)
+
+weights = ones(128, 64)
+input = fill(32, 128, 2.0)
+result = predict(weights, input)
+say result
+
+repeat 2 times:
+    say "Loop step complete!"

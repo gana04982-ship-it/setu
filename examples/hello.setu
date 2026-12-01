@@ -1,0 +1,17 @@
+# Extreme Simple Setu (Step 2 Demo)
+allow console, motors
+
+rule safe_robot:
+    must speed <= 2 mps
+    no net
+
+on robot
+to move_arm(target meters, speed mps) under safe_robot, fast:
+    if speed > 2 mps:
+        stop "Unsafe speed!"
+    say "Moving arm"
+
+on gpu
+to predict(weights [128, 64], input [32, 128]):
+    output = input dot weights
+    give output

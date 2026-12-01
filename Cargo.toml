@@ -1,0 +1,7 @@
+[package]
+name = "setu"
+version = "0.1.0"
+edition = "2024"
+description = "Setu: An English-simple, capability-safe, AI & robotics programming language"
+
+[dependencies]
