@@ -1,0 +1,27 @@
+{
+  "Setu Safety Rule": {
+    "prefix": "rule",
+    "body": [
+      "rule ${1:safe_name}:",
+      "    must ${2:value} <= ${3:10}",
+      "    no ${4:net}"
+    ],
+    "description": "Define a compiler-enforced Setu safety rule"
+  },
+  "Setu Function": {
+    "prefix": "to",
+    "body": [
+      "to ${1:name}(${2:param num}):",
+      "    ${0:give param}"
+    ],
+    "description": "Define a Setu function"
+  },
+  "Setu Test": {
+    "prefix": "test",
+    "body": [
+      "test \"${1:description}\":",
+      "    must ${2:1 + 1 == 2}"
+    ],
+    "description": "Define a Setu unit test block"
+  }
+}

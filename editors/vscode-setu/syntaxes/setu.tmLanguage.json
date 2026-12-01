@@ -1,0 +1,78 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Setu",
+  "scopeName": "source.setu",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#placement" },
+    { "include": "#safety-keywords" },
+    { "include": "#control-keywords" },
+    { "include": "#types-and-units" },
+    { "include": "#numbers" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [{ "name": "comment.line.number-sign.setu", "match": "#.*$" }]
+    },
+    "strings": {
+      "name": "string.quoted.double.setu",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        { "name": "constant.character.escape.setu", "match": "\\\\." },
+        {
+          "name": "variable.other.interpolation.setu",
+          "match": "\\{[a-zA-Z_][a-zA-Z0-9_]*\\}"
+        }
+      ]
+    },
+    "placement": {
+      "patterns": [
+        {
+          "name": "entity.name.tag.placement.setu",
+          "match": "\\bon\\s+(robot|gpu|cloud|edge)\\b"
+        }
+      ]
+    },
+    "safety-keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.safety.setu",
+          "match": "\\b(allow|use|rule|must|no|under|pure|fast|goal|stop|test)\\b"
+        }
+      ]
+    },
+    "control-keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.setu",
+          "match": "\\b(to|say|give|if|elif|else|while|for|in|repeat|times|and|or|not|dot)\\b"
+        },
+        {
+          "name": "constant.language.boolean.setu",
+          "match": "\\b(true|false)\\b"
+        }
+      ]
+    },
+    "types-and-units": {
+      "patterns": [
+        {
+          "name": "storage.type.setu",
+          "match": "\\b(num|text|bool|meters|mps|seconds|cm|kg|percent|deg)\\b"
+        }
+      ]
+    },
+    "numbers": {
+      "patterns": [
+        { "name": "constant.numeric.setu", "match": "\\b[0-9]+(\\.[0-9]+)?\\b" }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        { "name": "keyword.operator.setu", "match": "(==|!=|<=|>=|[=+\\-*/%<>])" }
+      ]
+    }
+  }
+}

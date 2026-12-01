@@ -11,9 +11,22 @@ pub enum Item {
         capabilities: Vec<String>,
         line: usize,
     },
+    Use {
+        path: String,
+        line: usize,
+    },
     Rule(RuleDef),
     Function(FunctionDef),
+    Test(TestDef),
     Stmt(Stmt),
+}
+
+/// Built-in unit test block (`test "name": ...`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TestDef {
+    pub name: String,
+    pub body: Vec<Stmt>,
+    pub line: usize,
 }
 
 /// Safety & alignment law block (`rule safe_robot: ...`).
@@ -121,6 +134,10 @@ pub enum Stmt {
         clauses: Vec<RuleClause>,
         line: usize,
     },
+    Must {
+        expr: Expr,
+        line: usize,
+    },
     Expr {
         expr: Expr,
         line: usize,
@@ -185,4 +202,50 @@ pub enum BinaryOp {
     GtEq,
     And,
     Or,
+}
+
+/// Piece of a string literal after splitting out `{ident}` interpolation slots.
+#[derive(Debug, Clone, PartialEq)]
+pub enum TextPart {
+    Literal(String),
+    Var(String),
+}
+
+/// Splits `"Hi {name}!"` into `[Literal("Hi "), Var("name"), Literal("!")]`.
+/// Only treats `{...}` as interpolation if the inside is a pure identifier (`[a-zA-Z_][a-zA-Z0-9_]*`),
+/// so embedded CSS/JS braces like `"body{color:red}"` remain literal text.
+pub fn split_interpolated_text(input: &str) -> Vec<TextPart> {
+    let mut parts = Vec::new();
+    let mut lit = String::new();
+    let chars: Vec<char> = input.chars().collect();
+    let mut i = 0;
+
+    while i < chars.len() {
+        if chars[i] == '{'
+            && let Some(close_rel) = chars[i + 1..].iter().position(|&c| c == '}')
+        {
+            let inner: String = chars[i + 1..i + 1 + close_rel].iter().collect();
+            let is_ident = !inner.is_empty()
+                && inner
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+                && inner.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+            if is_ident {
+                if !lit.is_empty() {
+                    parts.push(TextPart::Literal(std::mem::take(&mut lit)));
+                }
+                parts.push(TextPart::Var(inner));
+                i += close_rel + 2;
+                continue;
+            }
+        }
+        lit.push(chars[i]);
+        i += 1;
+    }
+
+    if !lit.is_empty() || parts.is_empty() {
+        parts.push(TextPart::Literal(lit));
+    }
+    parts
 }

@@ -133,3 +133,13 @@ saved = write_file("setuml_dashboard.html", html)
 if saved:
     say "Generated interactive web app -> setuml_dashboard.html"
 say "================================================="
+
+test "train_step reduces MSE loss safely":
+    tX = ones(6, 3)
+    ty = fill(6, 1, 2.0)
+    tw = zeros(3, 1)
+    loss_before = compute_loss(tX, ty, tw)
+    tw2 = train_step(tX, ty, tw, 0.1)
+    loss_after = compute_loss(tX, ty, tw2)
+    must loss_after < loss_before
+

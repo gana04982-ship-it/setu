@@ -1,0 +1,35 @@
+name: Release Setu Binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact: setu-linux-x86_64
+            bin: target/release/setu
+          - os: windows-latest
+            artifact: setu-windows-x86_64.exe
+            bin: target/release/setu.exe
+          - os: macos-latest
+            artifact: setu-macos-arm64
+            bin: target/release/setu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release
+      - name: Stage release artifact
+        shell: bash
+        run: cp "${{ matrix.bin }}" "${{ matrix.artifact }}"
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.artifact }}

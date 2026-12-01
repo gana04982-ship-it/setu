@@ -1,0 +1,36 @@
+{
+  "name": "setu-language",
+  "displayName": "Setu Language",
+  "description": "Syntax highlighting and snippets for the Setu AI & Robotics programming language (.setu)",
+  "version": "0.1.0",
+  "publisher": "setu-lang",
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "setu",
+        "aliases": ["Setu", "setu"],
+        "extensions": [".setu"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "setu",
+        "scopeName": "source.setu",
+        "path": "./syntaxes/setu.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "setu",
+        "path": "./snippets/setu.json"
+      }
+    ]
+  }
+}

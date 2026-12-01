@@ -3,7 +3,7 @@ use std::fmt::Write as _;
 
 use crate::ast::{
     BinaryOp, Expr, FunctionDef, Item, ParamType, Program, RuleClause, RuleDef, Stmt, Target,
-    UnaryOp,
+    TestDef, TextPart, UnaryOp, split_interpolated_text,
 };
 use crate::checker::{CheckReport, ValueType};
 
@@ -33,7 +33,13 @@ impl CType {
 
 /// Generates clean, fast C99 code from a verified Setu AST (`Program` + `CheckReport`).
 pub fn generate_c(program: &Program, report: &CheckReport) -> String {
-    let mut cgen = CGenerator::new(program, report);
+    let mut cgen = CGenerator::new(program, report, false);
+    cgen.generate()
+}
+
+/// Generates a C99 test runner executable for all `test "...":` blocks in the program.
+pub fn generate_test_c(program: &Program, report: &CheckReport) -> String {
+    let mut cgen = CGenerator::new(program, report, true);
     cgen.generate()
 }
 
@@ -43,10 +49,11 @@ struct CGenerator<'a> {
     func_returns: HashMap<String, CType>,
     out: String,
     loop_counter: usize,
+    is_test_mode: bool,
 }
 
 impl<'a> CGenerator<'a> {
-    fn new(program: &'a Program, report: &'a CheckReport) -> Self {
+    fn new(program: &'a Program, report: &'a CheckReport, is_test_mode: bool) -> Self {
         let mut rules = HashMap::new();
         for item in &program.items {
             if let Item::Rule(r) = item {
@@ -65,6 +72,7 @@ impl<'a> CGenerator<'a> {
             func_returns,
             out: String::new(),
             loop_counter: 0,
+            is_test_mode,
         }
     }
 
@@ -100,6 +108,43 @@ impl<'a> CGenerator<'a> {
         // Function definitions
         for f in &functions {
             self.emit_function(f);
+        }
+
+        if self.is_test_mode {
+            let tests: Vec<TestDef> = self
+                .program
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    Item::Test(t) => Some(t.clone()),
+                    _ => None,
+                })
+                .collect();
+
+            for (i, t) in tests.iter().enumerate() {
+                let _ = writeln!(self.out, "static bool setu_test_{i}(void) {{");
+                let mut test_vars: HashMap<String, CType> = HashMap::new();
+                for stmt in &t.body {
+                    self.emit_stmt(stmt, &mut test_vars, 1);
+                }
+                self.out.push_str("    return true;\n}\n\n");
+            }
+
+            self.out.push_str("int main(void) {\n");
+            self.out.push_str("    int _passed = 0, _failed = 0;\n");
+            for (i, t) in tests.iter().enumerate() {
+                let escaped = escape_c_string(&t.name);
+                let _ = writeln!(
+                    self.out,
+                    "    if (setu_test_{i}()) {{\n        printf(\"  PASS: {escaped}\\n\");\n        _passed++;\n    }} else {{\n        printf(\"  FAIL: {escaped}\\n\");\n        _failed++;\n    }}"
+                );
+            }
+            self.out.push_str(
+                "    printf(\"\\nSetu tests: %d passed, %d failed\\n\", _passed, _failed);\n",
+            );
+            self.out.push_str("    return _failed > 0 ? 1 : 0;\n");
+            self.out.push_str("}\n");
+            return self.out.clone();
         }
 
         // Main entry point from top-level statements
@@ -530,6 +575,20 @@ static void setu_send_motor(double target, double speed) {
                     escape_c_string(description)
                 );
             }
+            Stmt::Must { expr, line } => {
+                let (cond_c, _) = self.emit_expr(expr, vars);
+                if self.is_test_mode {
+                    let _ = writeln!(
+                        self.out,
+                        "{pad}if (!({cond_c})) {{\n{pad}    fprintf(stderr, \"    Assertion failed on line {line}\\n\");\n{pad}    return false;\n{pad}}}"
+                    );
+                } else {
+                    let _ = writeln!(
+                        self.out,
+                        "{pad}if (!({cond_c})) {{\n{pad}    fprintf(stderr, \"SAFETY RULE VIOLATION on line {line}\\n\");\n{pad}    exit(1);\n{pad}}}"
+                    );
+                }
+            }
             Stmt::Expr { expr, .. } => {
                 let (expr_c, _) = self.emit_expr(expr, vars);
                 let _ = writeln!(self.out, "{pad}{expr_c};");
@@ -553,7 +612,37 @@ static void setu_send_motor(double target, double speed) {
                 let num = if s.contains('.') { s } else { format!("{s}.0") };
                 (num, CType::Unit(unit.clone()))
             }
-            Expr::Text(s) => (format!("\"{}\"", escape_c_string(s)), CType::Text),
+            Expr::Text(s) => {
+                let parts = split_interpolated_text(s);
+                if parts.len() == 1
+                    && let TextPart::Literal(lit) = &parts[0]
+                {
+                    return (format!("\"{}\"", escape_c_string(lit)), CType::Text);
+                }
+                let mut acc: Option<String> = None;
+                for part in parts {
+                    let chunk = match part {
+                        TextPart::Literal(lit) => format!("\"{}\"", escape_c_string(&lit)),
+                        TextPart::Var(name) => {
+                            let cname = safe_c_ident(&name);
+                            match vars.get(&name) {
+                                Some(CType::Text) => cname,
+                                Some(CType::Bool) => format!("setu_bool_to_text({cname})"),
+                                Some(CType::Unit(u)) => format!(
+                                    "setu_str_concat(setu_to_text((double)({cname})), \" {}\")",
+                                    escape_c_string(u)
+                                ),
+                                _ => format!("setu_to_text((double)({cname}))"),
+                            }
+                        }
+                    };
+                    acc = Some(match acc {
+                        None => chunk,
+                        Some(prev) => format!("setu_str_concat({prev}, {chunk})"),
+                    });
+                }
+                (acc.unwrap_or_else(|| "\"\"".to_string()), CType::Text)
+            }
             Expr::Bool(b) => (if *b { "true" } else { "false" }.to_string(), CType::Bool),
             Expr::Ident(name) => {
                 let ty = vars.get(name).cloned().unwrap_or(CType::Num);
@@ -820,5 +909,27 @@ mod tests {
         assert!(c_code.contains("/* [TARGET: ROBOT] [FAST REALTIME] */"));
         assert!(c_code.contains("SAFETY RULE VIOLATION in 'move_arm'"));
         assert!(c_code.contains("setu_tensor_dot(input, weights)"));
+    }
+
+    #[test]
+    fn generates_test_runner_and_string_interpolation() {
+        let src = "\
+allow console
+name = \"Setu\"
+say \"Hello {name}!\"
+
+test \"math works\":
+    must 2 + 2 == 4
+";
+        let tokens = tokenize(src).unwrap();
+        let prog = parse(&tokens).unwrap();
+        let report = check(&prog).unwrap();
+
+        let app_c = generate_c(&prog, &report);
+        assert!(app_c.contains("setu_str_concat"));
+
+        let test_c = generate_test_c(&prog, &report);
+        assert!(test_c.contains("setu_test_0"));
+        assert!(test_c.contains("PASS: math works"));
     }
 }

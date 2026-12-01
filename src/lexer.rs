@@ -17,6 +17,8 @@ pub enum TokenKind {
 
     // --- Extreme-Simple Core Keywords ---
     Allow,   // allow console, motors
+    Use,     // use math_helpers
+    Test,    // test "my test":
     Rule,    // rule safe_robot:
     Must,    // must speed <= 2 mps
     No,      // no net
@@ -546,6 +548,8 @@ fn is_ident_continue(ch: char) -> bool {
 fn keyword_or_ident(word: &str) -> TokenKind {
     match word {
         "allow" => TokenKind::Allow,
+        "use" => TokenKind::Use,
+        "test" => TokenKind::Test,
         "rule" => TokenKind::Rule,
         "must" => TokenKind::Must,
         "no" => TokenKind::No,

@@ -2,7 +2,7 @@ use std::fmt;
 
 use crate::ast::{
     BinaryOp, Expr, FunctionDef, Item, Param, ParamType, Program, RuleClause, RuleDef, ShapeDim,
-    Stmt, Target, UnaryOp,
+    Stmt, Target, TestDef, UnaryOp,
 };
 use crate::lexer::{Token, TokenKind};
 
@@ -132,6 +132,8 @@ impl<'a> Parser<'a> {
     fn parse_top_level(&mut self) -> Result<Item, ParseError> {
         match &self.peek().kind {
             TokenKind::Allow => self.parse_allow(),
+            TokenKind::Use => self.parse_use(),
+            TokenKind::Test => self.parse_test().map(Item::Test),
             TokenKind::Rule => self.parse_rule().map(Item::Rule),
             TokenKind::On => {
                 let target = self.parse_on_target()?;
@@ -140,6 +142,66 @@ impl<'a> Parser<'a> {
             TokenKind::To => self.parse_function(None).map(Item::Function),
             _ => self.parse_stmt().map(Item::Stmt),
         }
+    }
+
+    fn parse_use(&mut self) -> Result<Item, ParseError> {
+        let tok = self.peek().clone();
+        self.advance(); // 'use'
+        let path = match self.peek().kind.clone() {
+            TokenKind::Text(s) => {
+                self.advance();
+                s
+            }
+            TokenKind::Ident(name) => {
+                self.advance();
+                format!("{name}.setu")
+            }
+            other => {
+                let t = self.peek();
+                return Err(ParseError {
+                    message: format!("Expected module name or file path after 'use', found {other:?}."),
+                    line: t.line,
+                    col: t.col,
+                    hint: "Write e.g. use math_utils or use \"lib/math.setu\"".to_string(),
+                });
+            }
+        };
+        self.expect_line_end()?;
+        Ok(Item::Use {
+            path,
+            line: tok.line,
+        })
+    }
+
+    fn parse_test(&mut self) -> Result<TestDef, ParseError> {
+        let tok = self.peek().clone();
+        self.advance(); // 'test'
+        let name = match self.peek().kind.clone() {
+            TokenKind::Text(s) => {
+                self.advance();
+                s
+            }
+            _ => {
+                let t = self.peek();
+                return Err(ParseError {
+                    message: format!("Expected quoted test name after 'test', found {:?}.", t.kind),
+                    line: t.line,
+                    col: t.col,
+                    hint: "Write tests like: test \"adds numbers\":" .to_string(),
+                });
+            }
+        };
+        self.expect(
+            TokenKind::Colon,
+            "Expected ':' after test name",
+            "End the test line with ':' and indent the test steps underneath.",
+        )?;
+        let body = self.parse_block("test block")?;
+        Ok(TestDef {
+            name,
+            body,
+            line: tok.line,
+        })
     }
 
     fn parse_allow(&mut self) -> Result<Item, ParseError> {
@@ -484,6 +546,15 @@ impl<'a> Parser<'a> {
                 })
             }
             TokenKind::Goal => self.parse_goal(),
+            TokenKind::Must => {
+                self.advance();
+                let expr = self.parse_expr()?;
+                self.expect_line_end()?;
+                Ok(Stmt::Must {
+                    expr,
+                    line: tok.line,
+                })
+            }
             TokenKind::Ident(ref name)
                 if self.peek_next().is_some_and(|t| t.kind == TokenKind::Assign) =>
             {
@@ -906,5 +977,19 @@ repeat 3 times:
         let err = parse(&tokens).unwrap_err();
         assert_eq!(err.line, 1);
         assert!(err.message.contains("Expected ':'"));
+    }
+
+    #[test]
+    fn parses_use_and_test_blocks() {
+        let src = "\
+use math_helpers
+
+test \"basic addition\":
+    must 2 + 2 == 4
+";
+        let prog = parse_src(src);
+        assert_eq!(prog.items.len(), 2);
+        assert!(matches!(prog.items[0], Item::Use { .. }));
+        assert!(matches!(prog.items[1], Item::Test(_)));
     }
 }

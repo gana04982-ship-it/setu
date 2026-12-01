@@ -3,7 +3,7 @@ use std::fmt;
 
 use crate::ast::{
     BinaryOp, Expr, FunctionDef, Item, ParamType, Program, RuleClause, RuleDef, ShapeDim, Stmt,
-    Target, UnaryOp,
+    Target, TextPart, UnaryOp, split_interpolated_text,
 };
 
 /// Inferred compile-time type of any Setu value.
@@ -49,6 +49,7 @@ pub struct CheckReport {
     pub allowed_capabilities: Vec<String>,
     pub rules_checked: usize,
     pub functions_checked: usize,
+    pub tests_checked: usize,
     pub function_return_types: HashMap<String, ValueType>,
 }
 
@@ -148,7 +149,7 @@ impl Checker {
                         },
                     );
                 }
-                Item::Stmt(_) => {}
+                Item::Stmt(_) | Item::Use { .. } | Item::Test(_) => {}
             }
         }
 
@@ -162,12 +163,22 @@ impl Checker {
             }
         }
 
-        // Pass 3: Validate top-level statements
+        // Pass 3: Validate top-level statements and test blocks
         let mut top_vars = self.globals.clone();
         let mut top_ctx = FuncContext::default();
+        let mut tests_checked = 0usize;
         for item in &program.items {
-            if let Item::Stmt(stmt) = item {
-                self.check_stmt(stmt, &mut top_vars, &mut top_ctx)?;
+            match item {
+                Item::Stmt(stmt) => self.check_stmt(stmt, &mut top_vars, &mut top_ctx)?,
+                Item::Test(test_def) => {
+                    let mut test_vars = HashMap::new();
+                    let mut test_ctx = FuncContext::default();
+                    for stmt in &test_def.body {
+                        self.check_stmt(stmt, &mut test_vars, &mut test_ctx)?;
+                    }
+                    tests_checked += 1;
+                }
+                _ => {}
             }
         }
 
@@ -181,6 +192,7 @@ impl Checker {
             allowed_capabilities: self.allowed_list.clone(),
             rules_checked: self.rules.len(),
             functions_checked: self.functions.len(),
+            tests_checked,
             function_return_types,
         })
     }
@@ -406,6 +418,18 @@ impl Checker {
                 }
                 Ok(())
             }
+            Stmt::Must { expr, line } => {
+                let ty = self.check_expr(expr, vars, ctx, *line)?;
+                if ty != ValueType::Bool && ty != ValueType::Unknown {
+                    return Err(CheckError {
+                        kind: "Type Error".into(),
+                        message: format!("'must' condition must be true/false (bool), got {ty}."),
+                        line: *line,
+                        hint: "Write a comparison like: must total == 10".into(),
+                    });
+                }
+                Ok(())
+            }
             Stmt::Expr { expr, line } => {
                 self.check_expr(expr, vars, ctx, *line)?;
                 Ok(())
@@ -457,7 +481,23 @@ impl Checker {
         match expr {
             Expr::Int(_) | Expr::Float(_) => Ok(ValueType::Num),
             Expr::UnitNumber { unit, .. } => Ok(ValueType::Unit(unit.clone())),
-            Expr::Text(_) => Ok(ValueType::Text),
+            Expr::Text(s) => {
+                for part in split_interpolated_text(s) {
+                    if let TextPart::Var(ident) = part
+                        && !vars.contains_key(&ident)
+                    {
+                        return Err(CheckError {
+                            kind: "Name Error".into(),
+                            message: format!(
+                                "String interpolation '{{{ident}}}' refers to unknown variable '{ident}'."
+                            ),
+                            line,
+                            hint: format!("Define '{ident} = ...' before using '{{{ident}}}' inside quotes."),
+                        });
+                    }
+                }
+                Ok(ValueType::Text)
+            }
             Expr::Bool(_) => Ok(ValueType::Bool),
             Expr::List(items) => {
                 for item in items {
@@ -956,17 +996,17 @@ impl Checker {
         for rule_name in &sig.def.under_rules {
             if let Some(rule) = self.rules.get(rule_name) {
                 for clause in &rule.clauses {
-                    if let RuleClause::Must { expr, .. } = clause {
-                        if let Some(false) = eval_const_bool(expr, &const_env) {
-                            return Err(CheckError {
-                                kind: "Safety Rule Violation".into(),
-                                message: format!(
-                                    "Calling '{fn_name}' violates rule '{rule_name}' before the code even runs!"
-                                ),
-                                line,
-                                hint: format!("Check the arguments you passed to '{fn_name}' against rule '{rule_name}'."),
-                            });
-                        }
+                    if let RuleClause::Must { expr, .. } = clause
+                        && let Some(false) = eval_const_bool(expr, &const_env)
+                    {
+                        return Err(CheckError {
+                            kind: "Safety Rule Violation".into(),
+                            message: format!(
+                                "Calling '{fn_name}' violates rule '{rule_name}' before the code even runs!"
+                            ),
+                            line,
+                            hint: format!("Check the arguments you passed to '{fn_name}' against rule '{rule_name}'."),
+                        });
                     }
                 }
             }
@@ -1144,5 +1184,13 @@ move_arm(5 mps)
         let report = check_src(include_str!("../examples/setuml_studio.setu")).expect("should pass");
         assert_eq!(report.rules_checked, 2);
         assert_eq!(report.functions_checked, 2);
+        assert_eq!(report.tests_checked, 1);
+    }
+
+    #[test]
+    fn catches_unknown_interpolated_variable() {
+        let err = check_src("allow console\nsay \"Hi {ghost}\"\n").unwrap_err();
+        assert_eq!(err.kind, "Name Error");
+        assert!(err.message.contains("ghost"));
     }
 }

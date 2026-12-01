@@ -16,9 +16,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Lint with Clippy
+        run: cargo clippy --all-targets -- -D warnings
       - name: Run compiler unit & integration tests
         run: cargo test --verbose
       - name: Build release compiler
         run: cargo build --release
+      - name: Run built-in Setu language tests
+        run: cargo run --release -- test examples/setuml_studio.setu
       - name: Run SetuML Studio end-to-end
         run: cargo run --release -- run examples/setuml_studio.setu
