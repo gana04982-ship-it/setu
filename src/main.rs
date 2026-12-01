@@ -168,6 +168,7 @@ fn compile_with_gcc(source_path: &str, c_code: &str, temp_output: bool) -> PathB
         .arg(&c_path)
         .arg("-o")
         .arg(&exe_path)
+        .arg("-lm")
         .output()
         .unwrap_or_else(|e| {
             eprintln!("Failed to run 'gcc': {e}");
