@@ -73,6 +73,8 @@ pub enum TokenKind {
     RParen,   // )
     LBracket, // [
     RBracket, // ]
+    LBrace,   // {
+    RBrace,   // }
 }
 
 /// A single token together with its exact location in the source file.
@@ -522,6 +524,14 @@ impl Lexer {
             ']' => {
                 self.bracket_depth = self.bracket_depth.saturating_sub(1);
                 TokenKind::RBracket
+            }
+            '{' => {
+                self.bracket_depth += 1;
+                TokenKind::LBrace
+            }
+            '}' => {
+                self.bracket_depth = self.bracket_depth.saturating_sub(1);
+                TokenKind::RBrace
             }
             other => {
                 return Err(LexError {

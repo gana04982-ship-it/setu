@@ -1,0 +1,60 @@
+# Python Superpowers Inside Setu (Compiled to Native Machine Code!)
+allow console
+
+# 1. Default parameter values (like Python)
+to greet(name text, prefix text = "Namaste"):
+    say "{prefix}, {name}!"
+
+greet("Arjun")
+greet("Priya", "Welcome")
+
+# 2. Python range() + list comprehensions with `if` filters
+nums = range(1, 7)
+squares = [x * x for x in nums]
+evens_doubled = [x * 2 for x in nums if x % 2 == 0]
+
+say "Numbers:"
+say nums
+say "Squares:"
+say squares
+say "Evens doubled:"
+say evens_doubled
+
+# 3. Dynamic list methods + len/sum/min/max/abs
+scores = [72, 85]
+scores.append(93)
+total = sum(scores)
+count = len(scores)
+peak = max(scores[0], scores[2])
+say "Scores count={count}, sum={total}, peak={peak}"
+
+diff = abs(-15)
+best = min(10, 25)
+rounded = round(3.7)
+say "diff={diff}, min={best}, round={rounded}"
+
+# 4. Dictionaries (key-value maps)
+marks = {"alice": 95, "bob": 88}
+marks["charlie"] = 99
+say marks
+alice_score = marks["alice"]
+has_charlie = marks.has("charlie")
+say "Alice={alice_score}, has charlie={has_charlie}"
+
+# 5. Python-style text methods
+title = "Setu AI Language"
+upper_title = title.upper()
+has_ai = title.contains("AI")
+title_len = len(title)
+say "{upper_title} (len={title_len}, contains AI={has_ai})"
+
+test "python features all work natively":
+    xs = [n * n for n in range(1, 5)]
+    must len(xs) == 4
+    must sum(xs) == 30
+    d = {"x": 10}
+    d["y"] = 20
+    must d.has("y")
+    must d["x"] + d["y"] == 30
+    must "setu".upper() == "SETU"
+    must abs(-9) == 9

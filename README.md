@@ -21,6 +21,7 @@ It solves the **Two-Language Problem** (Python readability vs. C/Rust speed) whi
 | **Capability Sandboxing (`allow`)** | Blocks unauthorized `console`, `files`, `motors`, or `net` access. |
 | **Real-Time Mode (`fast`)** | Forbids unbounded `while` loops and runtime `goal` blocks inside real-time functions. |
 | **Multi-File + Built-In `test`** | Split code with `use helpers` and run native tests with `setu test`. |
+| **Pythonic Ergonomics** | `range()`, list comprehensions (`[x * x for x in nums if x > 2]`), dicts (`{"a": 1}`), default params, `len`/`sum`/`abs`/`min`/`max`, `.append()`, `.upper()`. |
 | **IDE Ready** | Includes a VS Code / Cursor extension in [`editors/vscode-setu/`](editors/vscode-setu/). |
 
 ---
@@ -109,7 +110,7 @@ setu lex <file.setu>      Inspect lexer tokens
 
 ## Project Layout
 - [`src/`](src/) — Compiler source (`lexer.rs`, `ast.rs`, `parser.rs`, `loader.rs`, `checker.rs`, `codegen.rs`, `main.rs`).
-- [`examples/`](examples/) — [`setuml_studio.setu`](examples/setuml_studio.setu), [`drone_autopilot.setu`](examples/drone_autopilot.setu), [`robot_ai.setu`](examples/robot_ai.setu), [`hello.setu`](examples/hello.setu).
+- [`examples/`](examples/) — [`setuml_studio.setu`](examples/setuml_studio.setu), [`python_powers.setu`](examples/python_powers.setu), [`drone_autopilot.setu`](examples/drone_autopilot.setu), [`robot_ai.setu`](examples/robot_ai.setu), [`hello.setu`](examples/hello.setu).
 - [`editors/vscode-setu/`](editors/vscode-setu/) — VS Code syntax highlighting, indentation rules & snippets.
 - [`docs/index.html`](docs/index.html) — Landing page for GitHub Pages.
 - [`.github/workflows/`](.github/workflows/) — Cross-platform CI (`ci.yml`) & multi-OS release binaries (`release.yml`).

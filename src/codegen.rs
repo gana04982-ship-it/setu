@@ -15,6 +15,7 @@ enum CType {
     Bool,
     Tensor,
     List,
+    Dict,
     Void,
 }
 
@@ -26,6 +27,7 @@ impl CType {
             CType::Bool => "bool",
             CType::Tensor => "SetuTensor",
             CType::List => "SetuList",
+            CType::Dict => "SetuDict",
             CType::Void => "void",
         }
     }
@@ -46,8 +48,10 @@ pub fn generate_test_c(program: &Program, report: &CheckReport) -> String {
 struct CGenerator<'a> {
     program: &'a Program,
     rules: HashMap<String, RuleDef>,
+    functions: HashMap<String, FunctionDef>,
     func_returns: HashMap<String, CType>,
     out: String,
+    pending_stmts: Vec<String>,
     loop_counter: usize,
     is_test_mode: bool,
 }
@@ -55,9 +59,16 @@ struct CGenerator<'a> {
 impl<'a> CGenerator<'a> {
     fn new(program: &'a Program, report: &'a CheckReport, is_test_mode: bool) -> Self {
         let mut rules = HashMap::new();
+        let mut functions = HashMap::new();
         for item in &program.items {
-            if let Item::Rule(r) = item {
-                rules.insert(r.name.clone(), r.clone());
+            match item {
+                Item::Rule(r) => {
+                    rules.insert(r.name.clone(), r.clone());
+                }
+                Item::Function(f) => {
+                    functions.insert(f.name.clone(), f.clone());
+                }
+                _ => {}
             }
         }
 
@@ -69,8 +80,10 @@ impl<'a> CGenerator<'a> {
         Self {
             program,
             rules,
+            functions,
             func_returns,
             out: String::new(),
+            pending_stmts: Vec::new(),
             loop_counter: 0,
             is_test_mode,
         }
@@ -178,6 +191,8 @@ impl<'a> CGenerator<'a> {
 #include <stdbool.h>
 #include <string.h>
 #include <stdarg.h>
+#include <ctype.h>
+#include <math.h>
 
 typedef struct {
     int rows;
@@ -187,8 +202,16 @@ typedef struct {
 
 typedef struct {
     int len;
+    int cap;
     double* data;
 } SetuList;
+
+typedef struct {
+    int len;
+    int cap;
+    const char** keys;
+    double* vals;
+} SetuDict;
 
 static SetuTensor setu_tensor_fill(int rows, int cols, double val) {
     SetuTensor t;
@@ -304,7 +327,8 @@ static double setu_tensor_mean(SetuTensor t) {
 static SetuList setu_list_from(int len, ...) {
     SetuList list;
     list.len = len;
-    list.data = (double*)malloc((size_t)(len > 0 ? len : 1) * sizeof(double));
+    list.cap = len > 4 ? len : 4;
+    list.data = (double*)malloc((size_t)list.cap * sizeof(double));
     va_list args;
     va_start(args, len);
     for (int i = 0; i < len; i++) {
@@ -312,6 +336,115 @@ static SetuList setu_list_from(int len, ...) {
     }
     va_end(args);
     return list;
+}
+
+static void setu_list_append(SetuList* list, double val) {
+    if (list->len >= list->cap) {
+        list->cap = list->cap > 0 ? list->cap * 2 : 4;
+        list->data = (double*)realloc(list->data, (size_t)list->cap * sizeof(double));
+    }
+    list->data[list->len++] = val;
+}
+
+static double setu_list_sum(SetuList list) {
+    double total = 0.0;
+    for (int i = 0; i < list.len; i++) total += list.data[i];
+    return total;
+}
+
+static void setu_list_print(SetuList list) {
+    printf("[");
+    for (int i = 0; i < list.len; i++) {
+        printf("%g", list.data[i]);
+        if (i + 1 < list.len) printf(", ");
+    }
+    printf("]\n");
+}
+
+static SetuList setu_range(double start, double end) {
+    SetuList list = setu_list_from(0);
+    for (long long i = (long long)start; i < (long long)end; i++) {
+        setu_list_append(&list, (double)i);
+    }
+    return list;
+}
+
+static SetuDict setu_dict_from(int len, ...) {
+    SetuDict d;
+    d.len = 0;
+    d.cap = len > 4 ? len * 2 : 8;
+    d.keys = (const char**)malloc((size_t)d.cap * sizeof(const char*));
+    d.vals = (double*)malloc((size_t)d.cap * sizeof(double));
+    va_list args;
+    va_start(args, len);
+    for (int i = 0; i < len; i++) {
+        const char* k = va_arg(args, const char*);
+        double v = va_arg(args, double);
+        d.keys[d.len] = k;
+        d.vals[d.len] = v;
+        d.len++;
+    }
+    va_end(args);
+    return d;
+}
+
+static void setu_dict_set(SetuDict* d, const char* key, double val) {
+    for (int i = 0; i < d->len; i++) {
+        if (strcmp(d->keys[i], key) == 0) {
+            d->vals[i] = val;
+            return;
+        }
+    }
+    if (d->len >= d->cap) {
+        d->cap = d->cap > 0 ? d->cap * 2 : 8;
+        d->keys = (const char**)realloc(d->keys, (size_t)d->cap * sizeof(const char*));
+        d->vals = (double*)realloc(d->vals, (size_t)d->cap * sizeof(double));
+    }
+    d->keys[d->len] = key;
+    d->vals[d->len] = val;
+    d->len++;
+}
+
+static double setu_dict_get(SetuDict d, const char* key) {
+    for (int i = 0; i < d.len; i++) {
+        if (strcmp(d.keys[i], key) == 0) return d.vals[i];
+    }
+    fprintf(stderr, "Key Error: key '%s' not found in dictionary\n", key);
+    exit(1);
+}
+
+static bool setu_dict_has(SetuDict d, const char* key) {
+    for (int i = 0; i < d.len; i++) {
+        if (strcmp(d.keys[i], key) == 0) return true;
+    }
+    return false;
+}
+
+static void setu_dict_print(SetuDict d) {
+    printf("{");
+    for (int i = 0; i < d.len; i++) {
+        printf("\"%s\": %g", d.keys[i], d.vals[i]);
+        if (i + 1 < d.len) printf(", ");
+    }
+    printf("}\n");
+}
+
+static const char* setu_str_upper(const char* s) {
+    size_t len = strlen(s);
+    char* buf = (char*)malloc(len + 1);
+    for (size_t i = 0; i <= len; i++) buf[i] = (char)toupper((unsigned char)s[i]);
+    return buf;
+}
+
+static const char* setu_str_lower(const char* s) {
+    size_t len = strlen(s);
+    char* buf = (char*)malloc(len + 1);
+    for (size_t i = 0; i <= len; i++) buf[i] = (char)tolower((unsigned char)s[i]);
+    return buf;
+}
+
+static bool setu_str_contains(const char* s, const char* sub) {
+    return strstr(s, sub) != NULL;
 }
 
 static const char* setu_str_concat(const char* a, const char* b) {
@@ -439,11 +572,20 @@ static void setu_send_motor(double target, double speed) {
         self.out.push_str("}\n\n");
     }
 
+    fn flush_pending(&mut self, pad: &str) {
+        for s in self.pending_stmts.drain(..) {
+            for line in s.lines() {
+                let _ = writeln!(self.out, "{pad}{line}");
+            }
+        }
+    }
+
     fn emit_stmt(&mut self, stmt: &Stmt, vars: &mut HashMap<String, CType>, indent: usize) {
         let pad = "    ".repeat(indent);
         match stmt {
             Stmt::Assign { name, value, .. } => {
                 let (expr_c, cty) = self.emit_expr(value, vars);
+                self.flush_pending(&pad);
                 let cname = safe_c_ident(name);
                 if vars.contains_key(name) {
                     let _ = writeln!(self.out, "{pad}{cname} = {expr_c};");
@@ -452,8 +594,25 @@ static void setu_send_motor(double target, double speed) {
                     let _ = writeln!(self.out, "{pad}{} {cname} = {expr_c};", cty.c_decl());
                 }
             }
+            Stmt::IndexAssign {
+                object,
+                index,
+                value,
+                ..
+            } => {
+                let (idx_c, _) = self.emit_expr(index, vars);
+                let (val_c, _) = self.emit_expr(value, vars);
+                self.flush_pending(&pad);
+                let cname = safe_c_ident(object);
+                if vars.get(object) == Some(&CType::Dict) {
+                    let _ = writeln!(self.out, "{pad}setu_dict_set(&{cname}, {idx_c}, (double)({val_c}));");
+                } else {
+                    let _ = writeln!(self.out, "{pad}{cname}.data[(int)({idx_c})] = (double)({val_c});");
+                }
+            }
             Stmt::Say { expr, .. } => {
                 let (expr_c, cty) = self.emit_expr(expr, vars);
+                self.flush_pending(&pad);
                 match cty {
                     CType::Text => {
                         let _ = writeln!(self.out, "{pad}printf(\"%s\\n\", {expr_c});");
@@ -477,7 +636,13 @@ static void setu_send_motor(double target, double speed) {
                     CType::Tensor => {
                         let _ = writeln!(self.out, "{pad}setu_tensor_print({expr_c});");
                     }
-                    CType::List | CType::Void => {
+                    CType::List => {
+                        let _ = writeln!(self.out, "{pad}setu_list_print({expr_c});");
+                    }
+                    CType::Dict => {
+                        let _ = writeln!(self.out, "{pad}setu_dict_print({expr_c});");
+                    }
+                    CType::Void => {
                         let _ = writeln!(self.out, "{pad}printf(\"(value)\\n\");");
                     }
                 }
@@ -493,6 +658,7 @@ static void setu_send_motor(double target, double speed) {
             Stmt::Give { expr, .. } => {
                 if let Some(e) = expr {
                     let (expr_c, _) = self.emit_expr(e, vars);
+                    self.flush_pending(&pad);
                     let _ = writeln!(self.out, "{pad}return {expr_c};");
                 } else {
                     let _ = writeln!(self.out, "{pad}return;");
@@ -550,6 +716,7 @@ static void setu_send_motor(double target, double speed) {
                 var, iter, body, ..
             } => {
                 let (iter_c, _) = self.emit_expr(iter, vars);
+                self.flush_pending(&pad);
                 let id = self.next_id();
                 let cname = safe_c_ident(var);
                 let _ = writeln!(self.out, "{pad}SetuList _list_{id} = {iter_c};");
@@ -591,12 +758,13 @@ static void setu_send_motor(double target, double speed) {
             }
             Stmt::Expr { expr, .. } => {
                 let (expr_c, _) = self.emit_expr(expr, vars);
+                self.flush_pending(&pad);
                 let _ = writeln!(self.out, "{pad}{expr_c};");
             }
         }
     }
 
-    fn emit_expr(&self, expr: &Expr, vars: &HashMap<String, CType>) -> (String, CType) {
+    fn emit_expr(&mut self, expr: &Expr, vars: &HashMap<String, CType>) -> (String, CType) {
         match expr {
             Expr::Int(n) => (format!("{n}.0"), CType::Num),
             Expr::Float(f) => {
@@ -659,6 +827,52 @@ static void setu_send_motor(double target, double speed) {
                     (
                         format!("setu_list_from({}, {})", args.len(), args.join(", ")),
                         CType::List,
+                    )
+                }
+            }
+            Expr::ListComp {
+                expr,
+                var,
+                iter,
+                cond,
+            } => {
+                let id = self.next_id();
+                let (iter_c, _) = self.emit_expr(iter, vars);
+                let mut comp_vars = vars.clone();
+                comp_vars.insert(var.clone(), CType::Num);
+                let (val_c, _) = self.emit_expr(expr, &comp_vars);
+                let cond_check = if let Some(c) = cond {
+                    let (cc, _) = self.emit_expr(c, &comp_vars);
+                    format!("if ({cc}) ")
+                } else {
+                    String::new()
+                };
+                let cname = safe_c_ident(var);
+                let block = format!(
+                    "SetuList _comp_{id} = setu_list_from(0);\n\
+                     SetuList _citer_{id} = {iter_c};\n\
+                     for (int _ci_{id} = 0; _ci_{id} < _citer_{id}.len; _ci_{id}++) {{\n\
+                         double {cname} = _citer_{id}.data[_ci_{id}];\n\
+                         {cond_check}setu_list_append(&_comp_{id}, (double)({val_c}));\n\
+                     }}"
+                );
+                self.pending_stmts.push(block);
+                (format!("_comp_{id}"), CType::List)
+            }
+            Expr::Dict(entries) => {
+                if entries.is_empty() {
+                    ("setu_dict_from(0)".to_string(), CType::Dict)
+                } else {
+                    let mut args = Vec::new();
+                    for (k, v) in entries {
+                        let (kc, _) = self.emit_expr(k, vars);
+                        let (vc, _) = self.emit_expr(v, vars);
+                        args.push(kc);
+                        args.push(format!("(double)({vc})"));
+                    }
+                    (
+                        format!("setu_dict_from({}, {})", entries.len(), args.join(", ")),
+                        CType::Dict,
                     )
                 }
             }
@@ -749,14 +963,70 @@ static void setu_send_motor(double target, double speed) {
                 }
             }
             Expr::Call { callee, args } => {
+                if let Expr::Field { object, name } = callee.as_ref() {
+                    let (obj_c, obj_ty) = self.emit_expr(object, vars);
+                    let arg_strs: Vec<String> = args
+                        .iter()
+                        .map(|a| self.emit_expr(a, vars).0)
+                        .collect();
+                    return match (obj_ty, name.as_str()) {
+                        (CType::List, "append") => (
+                            format!("setu_list_append(&{obj_c}, (double)({}))", arg_strs[0]),
+                            CType::Void,
+                        ),
+                        (CType::List, "sum") => (format!("setu_list_sum({obj_c})"), CType::Num),
+                        (CType::Text, "upper") => (format!("setu_str_upper({obj_c})"), CType::Text),
+                        (CType::Text, "lower") => (format!("setu_str_lower({obj_c})"), CType::Text),
+                        (CType::Text, "contains") => (
+                            format!("setu_str_contains({obj_c}, {})", arg_strs[0]),
+                            CType::Bool,
+                        ),
+                        (CType::Dict, "has") => (
+                            format!("setu_dict_has({obj_c}, {})", arg_strs[0]),
+                            CType::Bool,
+                        ),
+                        _ => ("0.0".to_string(), CType::Num),
+                    };
+                }
+
                 let Expr::Ident(fn_name) = callee.as_ref() else {
                     return ("0.0".to_string(), CType::Num);
                 };
-                let arg_strs: Vec<String> = args
+                let arg_pairs: Vec<(String, CType)> = args
                     .iter()
-                    .map(|a| self.emit_expr(a, vars).0)
+                    .map(|a| self.emit_expr(a, vars))
                     .collect();
+                let arg_strs: Vec<String> = arg_pairs.iter().map(|(s, _)| s.clone()).collect();
                 match fn_name.as_str() {
+                    "range" => {
+                        if arg_strs.len() == 1 {
+                            (format!("setu_range(0.0, {})", arg_strs[0]), CType::List)
+                        } else {
+                            (
+                                format!("setu_range({}, {})", arg_strs[0], arg_strs[1]),
+                                CType::List,
+                            )
+                        }
+                    }
+                    "len" => match &arg_pairs[0].1 {
+                        CType::Text => (format!("((double)strlen({}))", arg_strs[0]), CType::Num),
+                        CType::Tensor => (
+                            format!("((double)({}.rows * {}.cols))", arg_strs[0], arg_strs[0]),
+                            CType::Num,
+                        ),
+                        _ => (format!("((double){}.len)", arg_strs[0]), CType::Num),
+                    },
+                    "sum" => (format!("setu_list_sum({})", arg_strs[0]), CType::Num),
+                    "abs" => (format!("fabs((double)({}))", arg_strs[0]), arg_pairs[0].1.clone()),
+                    "round" => (format!("round((double)({}))", arg_strs[0]), arg_pairs[0].1.clone()),
+                    "min" => (
+                        format!("fmin((double)({}), (double)({}))", arg_strs[0], arg_strs[1]),
+                        arg_pairs[0].1.clone(),
+                    ),
+                    "max" => (
+                        format!("fmax((double)({}), (double)({}))", arg_strs[0], arg_strs[1]),
+                        arg_pairs[0].1.clone(),
+                    ),
                     "zeros" => (
                         format!("setu_tensor_fill((int)({}), (int)({}), 0.0)", arg_strs[0], arg_strs[1]),
                         CType::Tensor,
@@ -810,13 +1080,22 @@ static void setu_send_motor(double target, double speed) {
                         CType::Void,
                     ),
                     _ => {
+                        let mut full_args = arg_strs;
+                        if let Some(fdef) = self.functions.get(fn_name).cloned() {
+                            for param in fdef.params.iter().skip(full_args.len()) {
+                                if let Some(def_expr) = &param.default {
+                                    let (def_c, _) = self.emit_expr(def_expr, vars);
+                                    full_args.push(def_c);
+                                }
+                            }
+                        }
                         let ret_ty = self
                             .func_returns
                             .get(fn_name)
                             .cloned()
                             .unwrap_or(CType::Void);
                         let cname = safe_c_fn_name(fn_name);
-                        (format!("{cname}({})", arg_strs.join(", ")), ret_ty)
+                        (format!("{cname}({})", full_args.join(", ")), ret_ty)
                     }
                 }
             }
@@ -829,9 +1108,13 @@ static void setu_send_motor(double target, double speed) {
                 }
             }
             Expr::Index { object, index } => {
-                let (obj_c, _) = self.emit_expr(object, vars);
+                let (obj_c, obj_ty) = self.emit_expr(object, vars);
                 let (idx_c, _) = self.emit_expr(index, vars);
-                (format!("{obj_c}.data[(int)({idx_c})]"), CType::Num)
+                if obj_ty == CType::Dict {
+                    (format!("setu_dict_get({obj_c}, {idx_c})"), CType::Num)
+                } else {
+                    (format!("{obj_c}.data[(int)({idx_c})]"), CType::Num)
+                }
             }
         }
     }
@@ -855,6 +1138,7 @@ fn value_type_to_c(vty: &ValueType) -> CType {
         ValueType::Bool => CType::Bool,
         ValueType::Tensor(_) => CType::Tensor,
         ValueType::List => CType::List,
+        ValueType::Dict => CType::Dict,
         ValueType::Void => CType::Void,
     }
 }

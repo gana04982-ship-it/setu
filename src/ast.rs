@@ -70,6 +70,7 @@ pub struct FunctionDef {
 pub struct Param {
     pub name: String,
     pub param_type: ParamType,
+    pub default: Option<Expr>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -93,6 +94,12 @@ pub enum ShapeDim {
 pub enum Stmt {
     Assign {
         name: String,
+        value: Expr,
+        line: usize,
+    },
+    IndexAssign {
+        object: String,
+        index: Expr,
         value: Expr,
         line: usize,
     },
@@ -157,6 +164,13 @@ pub enum Expr {
     Bool(bool),
     Ident(String),
     List(Vec<Expr>),
+    ListComp {
+        expr: Box<Expr>,
+        var: String,
+        iter: Box<Expr>,
+        cond: Option<Box<Expr>>,
+    },
+    Dict(Vec<(Expr, Expr)>),
     Unary {
         op: UnaryOp,
         expr: Box<Expr>,

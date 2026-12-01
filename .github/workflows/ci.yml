@@ -25,6 +25,10 @@ jobs:
       - name: Build release compiler
         run: cargo build --release
       - name: Run built-in Setu language tests
-        run: cargo run --release -- test examples/setuml_studio.setu
-      - name: Run SetuML Studio end-to-end
-        run: cargo run --release -- run examples/setuml_studio.setu
+        run: |
+          cargo run --release -- test examples/setuml_studio.setu
+          cargo run --release -- test examples/python_powers.setu
+      - name: Run Python features & SetuML Studio end-to-end
+        run: |
+          cargo run --release -- run examples/python_powers.setu
+          cargo run --release -- run examples/setuml_studio.setu

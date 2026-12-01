@@ -16,6 +16,7 @@ pub enum ValueType {
     Unit(String),
     Tensor(Vec<ShapeDim>),
     List,
+    Dict,
     Void,
 }
 
@@ -38,6 +39,7 @@ impl fmt::Display for ValueType {
                 write!(f, "tensor [{}]", parts.join(", "))
             }
             ValueType::List => write!(f, "list"),
+            ValueType::Dict => write!(f, "dict"),
             ValueType::Void => write!(f, "nothing"),
         }
     }
@@ -199,8 +201,24 @@ impl Checker {
 
     fn check_function(&self, func: &FunctionDef) -> Result<ValueType, CheckError> {
         let mut vars: HashMap<String, ValueType> = HashMap::new();
+        let empty_ctx = FuncContext::default();
         for param in &func.params {
-            vars.insert(param.name.clone(), param_type_to_value(&param.param_type));
+            let pty = param_type_to_value(&param.param_type);
+            if let Some(def_expr) = &param.default {
+                let dty = self.check_expr(def_expr, &vars, &empty_ctx, func.line)?;
+                if pty != ValueType::Unknown && dty != ValueType::Unknown && pty != dty {
+                    return Err(CheckError {
+                        kind: "Type Error".into(),
+                        message: format!(
+                            "Default value for '{}' in '{}' has type {dty}, expected {pty}.",
+                            param.name, func.name
+                        ),
+                        line: func.line,
+                        hint: format!("Give '{}' a default value of type {pty}.", param.name),
+                    });
+                }
+            }
+            vars.insert(param.name.clone(), pty);
         }
 
         let mut ctx = FuncContext {
@@ -288,6 +306,38 @@ impl Checker {
             Stmt::Assign { name, value, line } => {
                 let ty = self.check_expr(value, vars, ctx, *line)?;
                 vars.insert(name.clone(), ty);
+                Ok(())
+            }
+            Stmt::IndexAssign {
+                object,
+                index,
+                value,
+                line,
+            } => {
+                let obj_ty = vars.get(object).cloned().ok_or_else(|| CheckError {
+                    kind: "Name Error".into(),
+                    message: format!("Variable '{object}' was used before it was created."),
+                    line: *line,
+                    hint: format!("Create '{object}' first, e.g. {object} = {{}} or {object} = []"),
+                })?;
+                let idx_ty = self.check_expr(index, vars, ctx, *line)?;
+                self.check_expr(value, vars, ctx, *line)?;
+                if obj_ty == ValueType::Dict && idx_ty != ValueType::Text && idx_ty != ValueType::Unknown {
+                    return Err(CheckError {
+                        kind: "Type Error".into(),
+                        message: format!("Dictionary key must be text, got {idx_ty}."),
+                        line: *line,
+                        hint: "Use a text key like scores[\"alice\"] = 95.".into(),
+                    });
+                }
+                if obj_ty == ValueType::List && idx_ty != ValueType::Num && idx_ty != ValueType::Unknown {
+                    return Err(CheckError {
+                        kind: "Type Error".into(),
+                        message: format!("List index must be a number, got {idx_ty}."),
+                        line: *line,
+                        hint: "Use a numeric index like items[0] = 10.".into(),
+                    });
+                }
                 Ok(())
             }
             Stmt::Say { expr, line } => {
@@ -505,6 +555,52 @@ impl Checker {
                 }
                 Ok(ValueType::List)
             }
+            Expr::ListComp {
+                expr,
+                var,
+                iter,
+                cond,
+            } => {
+                let iter_ty = self.check_expr(iter, vars, ctx, line)?;
+                if iter_ty != ValueType::List && iter_ty != ValueType::Unknown {
+                    return Err(CheckError {
+                        kind: "Type Error".into(),
+                        message: format!("List comprehension expects a list or range(...), got {iter_ty}."),
+                        line,
+                        hint: "Write e.g. [x * 2 for x in range(5)].".into(),
+                    });
+                }
+                let mut comp_vars = vars.clone();
+                comp_vars.insert(var.clone(), ValueType::Num);
+                if let Some(c) = cond {
+                    let cty = self.check_expr(c, &comp_vars, ctx, line)?;
+                    if cty != ValueType::Bool && cty != ValueType::Unknown {
+                        return Err(CheckError {
+                            kind: "Type Error".into(),
+                            message: format!("Filter 'if' in list comprehension must be bool, got {cty}."),
+                            line,
+                            hint: "Write e.g. [x for x in nums if x > 0].".into(),
+                        });
+                    }
+                }
+                self.check_expr(expr, &comp_vars, ctx, line)?;
+                Ok(ValueType::List)
+            }
+            Expr::Dict(entries) => {
+                for (k, v) in entries {
+                    let kt = self.check_expr(k, vars, ctx, line)?;
+                    if kt != ValueType::Text && kt != ValueType::Unknown {
+                        return Err(CheckError {
+                            kind: "Type Error".into(),
+                            message: format!("Dictionary keys must be text, got {kt}."),
+                            line,
+                            hint: "Use quoted keys like {\"score\": 95}.".into(),
+                        });
+                    }
+                    self.check_expr(v, vars, ctx, line)?;
+                }
+                Ok(ValueType::Dict)
+            }
             Expr::Ident(name) => vars.get(name).cloned().ok_or_else(|| CheckError {
                 kind: "Name Error".into(),
                 message: format!("Variable '{name}' was used before it was created."),
@@ -540,12 +636,29 @@ impl Checker {
                 self.check_binary(&lt, *op, &rt, line)
             }
             Expr::Call { callee, args } => self.check_call(callee, args, vars, ctx, line),
-            Expr::Field { object, .. } => {
-                self.check_expr(object, vars, ctx, line)?;
-                Ok(ValueType::Unknown)
+            Expr::Field { object, name } => {
+                let obj_ty = self.check_expr(object, vars, ctx, line)?;
+                if name == "length" {
+                    let _ = obj_ty;
+                    Ok(ValueType::Num)
+                } else {
+                    Ok(ValueType::Unknown)
+                }
             }
             Expr::Index { object, index } => {
+                let obj_ty = self.check_expr(object, vars, ctx, line)?;
                 let idx_ty = self.check_expr(index, vars, ctx, line)?;
+                if obj_ty == ValueType::Dict {
+                    if idx_ty != ValueType::Text && idx_ty != ValueType::Unknown {
+                        return Err(CheckError {
+                            kind: "Type Error".into(),
+                            message: format!("Dictionary lookup key must be text, got {idx_ty}."),
+                            line,
+                            hint: "Use a text key like scores[\"alice\"].".into(),
+                        });
+                    }
+                    return Ok(ValueType::Num);
+                }
                 if idx_ty != ValueType::Num && idx_ty != ValueType::Unknown {
                     return Err(CheckError {
                         kind: "Type Error".into(),
@@ -554,8 +667,7 @@ impl Checker {
                         hint: "Use a number inside [...], like items[0].".into(),
                     });
                 }
-                self.check_expr(object, vars, ctx, line)?;
-                Ok(ValueType::Unknown)
+                Ok(ValueType::Num)
             }
         }
     }
@@ -754,6 +866,29 @@ impl Checker {
         ctx: &FuncContext,
         line: usize,
     ) -> Result<ValueType, CheckError> {
+        // Handle Python-style method calls like list.append(x), text.upper(), dict.has(k)
+        if let Expr::Field { object, name } = callee {
+            let obj_ty = self.check_expr(object, vars, ctx, line)?;
+            for arg in args {
+                self.check_expr(arg, vars, ctx, line)?;
+            }
+            return match (obj_ty, name.as_str()) {
+                (ValueType::List, "append") if args.len() == 1 => Ok(ValueType::Void),
+                (ValueType::List, "sum") if args.is_empty() => Ok(ValueType::Num),
+                (ValueType::Text, "upper") | (ValueType::Text, "lower") if args.is_empty() => {
+                    Ok(ValueType::Text)
+                }
+                (ValueType::Text, "contains") if args.len() == 1 => Ok(ValueType::Bool),
+                (ValueType::Dict, "has") if args.len() == 1 => Ok(ValueType::Bool),
+                (ty, method) => Err(CheckError {
+                    kind: "Method Error".into(),
+                    message: format!("Unknown method '.{method}()' (or wrong arguments) for {ty}."),
+                    line,
+                    hint: "Available methods: list.append(x), list.sum(), text.upper(), text.lower(), text.contains(s), dict.has(k).".into(),
+                }),
+            };
+        }
+
         let Expr::Ident(fn_name) = callee else {
             for arg in args {
                 self.check_expr(arg, vars, ctx, line)?;
@@ -761,8 +896,116 @@ impl Checker {
             return Ok(ValueType::Unknown);
         };
 
-        // Built-in capability-aware & tensor-creation functions
+        // Built-in Pythonic & AI/Robotics functions
         match fn_name.as_str() {
+            "range" => {
+                if args.is_empty() || args.len() > 2 {
+                    return Err(CheckError {
+                        kind: "Argument Error".into(),
+                        message: format!("'range' expects 1 or 2 number arguments, got {}.", args.len()),
+                        line,
+                        hint: "Write e.g. range(5) or range(1, 10).".into(),
+                    });
+                }
+                for arg in args {
+                    let ty = self.check_expr(arg, vars, ctx, line)?;
+                    if ty != ValueType::Num && ty != ValueType::Unknown {
+                        return Err(CheckError {
+                            kind: "Type Error".into(),
+                            message: format!("'range' arguments must be numbers, got {ty}."),
+                            line,
+                            hint: "Pass whole numbers like range(1, 6).".into(),
+                        });
+                    }
+                }
+                return Ok(ValueType::List);
+            }
+            "len" => {
+                if args.len() != 1 {
+                    return Err(CheckError {
+                        kind: "Argument Error".into(),
+                        message: format!("'len' expects 1 argument, got {}.", args.len()),
+                        line,
+                        hint: "Write e.g. len(items) or len(text).".into(),
+                    });
+                }
+                let ty = self.check_expr(&args[0], vars, ctx, line)?;
+                match ty {
+                    ValueType::List | ValueType::Text | ValueType::Tensor(_) | ValueType::Dict | ValueType::Unknown => {
+                        return Ok(ValueType::Num);
+                    }
+                    other => {
+                        return Err(CheckError {
+                            kind: "Type Error".into(),
+                            message: format!("Cannot take len() of {other}."),
+                            line,
+                            hint: "Use len() on a list, text, dict, or tensor.".into(),
+                        });
+                    }
+                }
+            }
+            "sum" => {
+                if args.len() != 1 {
+                    return Err(CheckError {
+                        kind: "Argument Error".into(),
+                        message: format!("'sum' expects 1 list argument, got {}.", args.len()),
+                        line,
+                        hint: "Write e.g. sum(scores).".into(),
+                    });
+                }
+                let ty = self.check_expr(&args[0], vars, ctx, line)?;
+                if ty != ValueType::List && ty != ValueType::Unknown {
+                    return Err(CheckError {
+                        kind: "Type Error".into(),
+                        message: format!("'sum' expects a list, got {ty}."),
+                        line,
+                        hint: "Pass a list of numbers like sum([1, 2, 3]).".into(),
+                    });
+                }
+                return Ok(ValueType::Num);
+            }
+            "abs" | "round" => {
+                if args.len() != 1 {
+                    return Err(CheckError {
+                        kind: "Argument Error".into(),
+                        message: format!("'{fn_name}' expects 1 number argument, got {}.", args.len()),
+                        line,
+                        hint: format!("Write e.g. {fn_name}(-5)."),
+                    });
+                }
+                let ty = self.check_expr(&args[0], vars, ctx, line)?;
+                return match ty {
+                    ValueType::Unit(u) => Ok(ValueType::Unit(u)),
+                    ValueType::Num | ValueType::Unknown => Ok(ValueType::Num),
+                    other => Err(CheckError {
+                        kind: "Type Error".into(),
+                        message: format!("'{fn_name}' expects a number, got {other}."),
+                        line,
+                        hint: format!("Pass a number into {fn_name}()."),
+                    }),
+                };
+            }
+            "min" | "max" => {
+                if args.len() != 2 {
+                    return Err(CheckError {
+                        kind: "Argument Error".into(),
+                        message: format!("'{fn_name}' expects 2 arguments, got {}.", args.len()),
+                        line,
+                        hint: format!("Write e.g. {fn_name}(a, b)."),
+                    });
+                }
+                let t1 = self.check_expr(&args[0], vars, ctx, line)?;
+                let t2 = self.check_expr(&args[1], vars, ctx, line)?;
+                if t1 != t2 && t1 != ValueType::Unknown && t2 != ValueType::Unknown {
+                    return Err(CheckError {
+                        kind: "Type Error".into(),
+                        message: format!("'{fn_name}' inputs must match, got {t1} and {t2}."),
+                        line,
+                        hint: "Pass two values of the same number or unit type.".into(),
+                    });
+                }
+                return Ok(t1);
+            }
             "zeros" | "ones" | "fill" => {
                 let expected_args = if fn_name == "fill" { 3 } else { 2 };
                 if args.len() != expected_args {
@@ -959,37 +1202,53 @@ impl Checker {
             hint: format!("Define 'to {fn_name}(...):' first or check the spelling."),
         })?;
 
-        if args.len() != sig.def.params.len() {
+        let required_count = sig
+            .def
+            .params
+            .iter()
+            .filter(|p| p.default.is_none())
+            .count();
+
+        if args.len() < required_count || args.len() > sig.def.params.len() {
             return Err(CheckError {
                 kind: "Argument Error".into(),
                 message: format!(
-                    "Function '{}' expects {} argument(s), but got {}.",
+                    "Function '{}' expects {} to {} argument(s), but got {}.",
                     fn_name,
+                    required_count,
                     sig.def.params.len(),
                     args.len()
                 ),
                 line,
-                hint: "Pass the exact number of inputs listed in the function definition.".into(),
+                hint: "Pass all required inputs listed in the function definition.".into(),
             });
         }
 
         // Check argument types, units, shapes, AND static `must` rule violations!
         let mut const_env: HashMap<String, Expr> = HashMap::new();
-        for (param, arg) in sig.def.params.iter().zip(args.iter()) {
-            let arg_ty = self.check_expr(arg, vars, ctx, line)?;
-            let expected = param_type_to_value(&param.param_type);
-            if expected != ValueType::Unknown && arg_ty != ValueType::Unknown && arg_ty != expected {
-                return Err(CheckError {
-                    kind: "Type / Unit Error".into(),
-                    message: format!(
-                        "For '{}' in '{fn_name}', expected {expected}, but got {arg_ty}.",
-                        param.name
-                    ),
-                    line,
-                    hint: format!("Pass a matching {expected} value for '{}'.", param.name),
-                });
-            }
-            const_env.insert(param.name.clone(), arg.clone());
+        for (idx, param) in sig.def.params.iter().enumerate() {
+            let arg_expr = if let Some(provided) = args.get(idx) {
+                let arg_ty = self.check_expr(provided, vars, ctx, line)?;
+                let expected = param_type_to_value(&param.param_type);
+                if expected != ValueType::Unknown && arg_ty != ValueType::Unknown && arg_ty != expected {
+                    return Err(CheckError {
+                        kind: "Type / Unit Error".into(),
+                        message: format!(
+                            "For '{}' in '{fn_name}', expected {expected}, but got {arg_ty}.",
+                            param.name
+                        ),
+                        line,
+                        hint: format!("Pass a matching {expected} value for '{}'.", param.name),
+                    });
+                }
+                provided.clone()
+            } else {
+                param
+                    .default
+                    .clone()
+                    .expect("missing arg must have a default checked above")
+            };
+            const_env.insert(param.name.clone(), arg_expr);
         }
 
         // Static safety check: if arguments are constants, prove they obey every `must` rule now!
@@ -1192,5 +1451,12 @@ move_arm(5 mps)
         let err = check_src("allow console\nsay \"Hi {ghost}\"\n").unwrap_err();
         assert_eq!(err.kind, "Name Error");
         assert!(err.message.contains("ghost"));
+    }
+
+    #[test]
+    fn python_powers_example_passes_all_checks() {
+        let report = check_src(include_str!("../examples/python_powers.setu")).expect("should pass");
+        assert_eq!(report.functions_checked, 1);
+        assert_eq!(report.tests_checked, 1);
     }
 }

@@ -439,7 +439,18 @@ impl<'a> Parser<'a> {
             _ => ParamType::Any,
         };
 
-        Ok(Param { name, param_type })
+        let default = if self.at(&TokenKind::Assign) {
+            self.advance();
+            Some(self.parse_expr()?)
+        } else {
+            None
+        };
+
+        Ok(Param {
+            name,
+            param_type,
+            default,
+        })
     }
 
     fn parse_block(&mut self, context: &str) -> Result<Vec<Stmt>, ParseError> {
@@ -571,6 +582,28 @@ impl<'a> Parser<'a> {
             }
             _ => {
                 let expr = self.parse_expr()?;
+                if self.at(&TokenKind::Assign) {
+                    if let Expr::Index { object, index } = expr
+                        && let Expr::Ident(obj_name) = *object
+                    {
+                        self.advance(); // '='
+                        let value = self.parse_expr()?;
+                        self.expect_line_end()?;
+                        return Ok(Stmt::IndexAssign {
+                            object: obj_name,
+                            index: *index,
+                            value,
+                            line: tok.line,
+                        });
+                    }
+                    let t = self.peek();
+                    return Err(ParseError {
+                        message: "Invalid assignment target before '='.".to_string(),
+                        line: t.line,
+                        col: t.col,
+                        hint: "Assign to a variable (x = 1) or index (scores[\"alice\"] = 95).".to_string(),
+                    });
+                }
                 self.expect_line_end()?;
                 Ok(Stmt::Expr {
                     expr,
@@ -880,17 +913,70 @@ impl<'a> Parser<'a> {
             }
             TokenKind::LBracket => {
                 self.advance();
-                let mut items = Vec::new();
-                while !self.at(&TokenKind::RBracket) {
+                if self.at(&TokenKind::RBracket) {
+                    self.advance();
+                    return Ok(Expr::List(Vec::new()));
+                }
+                let first = self.parse_expr()?;
+                if self.at(&TokenKind::For) {
+                    self.advance(); // 'for'
+                    let var = self.expect_ident("loop variable in list comprehension")?;
+                    self.expect(
+                        TokenKind::In,
+                        "Expected 'in' in list comprehension",
+                        "Write comprehensions like: [x * 2 for x in nums]",
+                    )?;
+                    let iter = self.parse_expr()?;
+                    let cond = if self.at(&TokenKind::If) {
+                        self.advance();
+                        Some(Box::new(self.parse_expr()?))
+                    } else {
+                        None
+                    };
+                    self.expect(
+                        TokenKind::RBracket,
+                        "Expected ']' after list comprehension",
+                        "Close the list comprehension with ']'.",
+                    )?;
+                    return Ok(Expr::ListComp {
+                        expr: Box::new(first),
+                        var,
+                        iter: Box::new(iter),
+                        cond,
+                    });
+                }
+
+                let mut items = vec![first];
+                while self.at(&TokenKind::Comma) {
+                    self.advance();
+                    if self.at(&TokenKind::RBracket) {
+                        break;
+                    }
                     items.push(self.parse_expr()?);
+                }
+                self.expect(TokenKind::RBracket, "Expected ']'", "Close the list with ']'.")?;
+                Ok(Expr::List(items))
+            }
+            TokenKind::LBrace => {
+                self.advance();
+                let mut entries = Vec::new();
+                while !self.at(&TokenKind::RBrace) {
+                    let key = self.parse_expr()?;
+                    self.expect(
+                        TokenKind::Colon,
+                        "Expected ':' after dictionary key",
+                        "Write dictionary entries like: {\"alice\": 95, \"bob\": 88}",
+                    )?;
+                    let val = self.parse_expr()?;
+                    entries.push((key, val));
                     if self.at(&TokenKind::Comma) {
                         self.advance();
                     } else {
                         break;
                     }
                 }
-                self.expect(TokenKind::RBracket, "Expected ']'", "Close the list with ']'.")?;
-                Ok(Expr::List(items))
+                self.expect(TokenKind::RBrace, "Expected '}'", "Close the dictionary with '}'.")?;
+                Ok(Expr::Dict(entries))
             }
             _ => Err(ParseError {
                 message: format!("Expected a value or expression, found {:?}.", tok.kind),
