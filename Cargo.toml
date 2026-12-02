@@ -2,6 +2,12 @@
 name = "setu"
 version = "0.1.0"
 edition = "2024"
-description = "Setu: An English-simple, capability-safe, AI & robotics programming language"
+authors = ["gana04982-ship-it <gana04982-ship-it@users.noreply.github.com>"]
+license = "MIT"
+description = "Setu: An English-simple, compiled, safety-first programming language for AI, ML, and Robotics"
+repository = "https://github.com/gana04982-ship-it/setu"
+homepage = "https://gana04982-ship-it.github.io/setu/"
+keywords = ["programming-language", "compiler", "ai", "robotics", "safety"]
+categories = ["compilers", "development-tools"]
 
 [dependencies]

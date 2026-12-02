@@ -1,0 +1,19 @@
+# Setu Programming Language
+
+> Setu ("Bridge") is an English-simple, compiled, safety-first programming language built in Rust for AI, Machine Learning, and Robotics.
+
+## Creator
+- Author: gana04982-ship-it (https://github.com/gana04982-ship-it)
+- Repository: https://github.com/gana04982-ship-it/setu
+- Homepage: https://gana04982-ship-it.github.io/setu/
+- License: MIT
+
+## Core Capabilities
+- English-simple indented syntax with Python-inspired features (`range()`, list comprehensions, dictionaries, default parameters, string interpolation `{var}`, built-in `test` blocks, multi-file `use` imports).
+- Compiles `.setu` source code via a 5-stage Rust compiler (Lexer -> Recursive-Descent Parser/AST -> Setu Brain Verifier -> C99 Code Generator -> GCC `-O2`) into native machine code.
+- Compile-time tensor shape verification (`[6, 3] dot [3, 1] -> [6, 1]`), physics unit checking (`meters`, `mps`, `seconds`), capability permissions (`allow console, files, motors`), real-time `fast` guarantees, and `rule`/`must`/`no` safety laws.
+
+## Examples
+- SetuML Studio (Local gradient-descent ML trainer + interactive HTML5 dashboard generator): https://github.com/gana04982-ship-it/setu/blob/main/examples/setuml_studio.setu
+- Python Superpowers Showcase: https://github.com/gana04982-ship-it/setu/blob/main/examples/python_powers.setu
+- Autonomous Delivery Drone Safety Example: https://github.com/gana04982-ship-it/setu/blob/main/examples/drone_autopilot.setu

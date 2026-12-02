@@ -1,9 +1,16 @@
 {
   "name": "setu-language",
   "displayName": "Setu Language",
-  "description": "Syntax highlighting and snippets for the Setu AI & Robotics programming language (.setu)",
+  "description": "Syntax highlighting, indentation rules, and snippets for the Setu AI & Robotics programming language (.setu)",
   "version": "0.1.0",
-  "publisher": "setu-lang",
+  "publisher": "gana04982-ship-it",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gana04982-ship-it/setu.git"
+  },
+  "homepage": "https://gana04982-ship-it.github.io/setu/",
+  "keywords": ["setu", "ai", "robotics", "programming language", "syntax"],
   "engines": {
     "vscode": "^1.75.0"
   },

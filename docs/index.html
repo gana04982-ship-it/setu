@@ -3,7 +3,76 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Setu — English-Simple, Safety-First Language for AI & Robotics</title>
+  <title>Setu Programming Language — Built by gana04982-ship-it | AI &amp; Robotics Compiler</title>
+  <meta name="description" content="Setu is an English-simple, compiled, safety-first programming language built from scratch in Rust by gana04982-ship-it. Compiles to native machine code via C99/GCC with compile-time tensor shape safety, physics units, and AI safety rules." />
+  <meta name="author" content="gana04982-ship-it" />
+  <meta name="keywords" content="Setu programming language, gana04982-ship-it, AI programming language, robotics language, Rust compiler, tensor shape safety, SetuML" />
+  <link rel="canonical" href="https://gana04982-ship-it.github.io/setu/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Setu Programming Language — AI, ML &amp; Robotics Compiler" />
+  <meta property="og:description" content="English-simple syntax with C/GCC native speed, compile-time tensor shapes, physics units, and compiler-enforced safety laws. Built in Rust by gana04982-ship-it." />
+  <meta property="og:url" content="https://gana04982-ship-it.github.io/setu/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Setu Programming Language" />
+  <meta name="twitter:description" content="English-simple, compiled, safety-first programming language for AI &amp; Robotics built in Rust." />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Setu Programming Language",
+        "alternateName": "setu",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, Linux, macOS",
+        "softwareVersion": "0.1.0",
+        "license": "https://opensource.org/licenses/MIT",
+        "url": "https://gana04982-ship-it.github.io/setu/",
+        "downloadUrl": "https://github.com/gana04982-ship-it/setu/releases",
+        "codeRepository": "https://github.com/gana04982-ship-it/setu",
+        "programmingLanguage": "Rust",
+        "description": "Setu is an English-simple, compiled, safety-first programming language for AI, ML, and Robotics that compiles to native machine code via C99 and GCC.",
+        "author": {
+          "@type": "Person",
+          "name": "gana04982-ship-it",
+          "url": "https://github.com/gana04982-ship-it"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is the Setu programming language?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Setu (meaning Bridge) is an English-simple, statically verified programming language designed for AI, Machine Learning, and Robotics. It combines Python-like readability with C/GCC native machine-code speed, enforcing tensor shapes, physical units, capability permissions, and safety rules at compile time."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Who created Setu?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Setu was created by gana04982-ship-it (https://github.com/gana04982-ship-it) and is open-sourced under the MIT License."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does the Setu compiler work?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The Setu compiler is written in Rust with zero external dependencies across five stages: Lexer, Recursive-Descent Parser/AST, Setu Brain Verifier (types, units, tensor shapes, capabilities, and safety laws), C99 Code Generator, and GCC native binary compilation."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
   <style>
     :root { --bg: #070b14; --card: #0f172a; --border: #1e293b; --accent: #38bdf8; --green: #34d399; --text: #e2e8f0; --muted: #94a3b8; }
     * { box-sizing: border-box; }
@@ -11,7 +80,8 @@
     .wrap { max-width: 980px; margin: 0 auto; padding: 48px 20px; }
     .pill { display: inline-block; padding: 6px 14px; border-radius: 999px; background: #0c192c; border: 1px solid #1d4ed8; color: var(--accent); font-size: 13px; font-weight: 600; }
     h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.1; margin: 18px 0 14px; }
-    .lead { font-size: 19px; color: var(--muted); max-width: 720px; }
+    h2 { margin-top: 44px; font-size: 26px; }
+    .lead { font-size: 19px; color: var(--muted); max-width: 740px; }
     .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin: 28px 0 42px; }
     .btn { padding: 12px 22px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 15px; }
     .btn-primary { background: var(--accent); color: #04101b; }
@@ -21,17 +91,20 @@
     .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 22px; }
     .card h3 { margin: 0 0 8px; color: var(--accent); font-size: 17px; }
     .card p { margin: 0; color: var(--muted); font-size: 14px; }
+    .faq { margin-top: 24px; display: grid; gap: 14px; }
     footer { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+    a { color: var(--accent); }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <span class="pill">Setu v0.1 • Built in Rust • Compiles to Native Machine Code</span>
+  <main class="wrap">
+    <span class="pill">Setu v0.1 • Created by gana04982-ship-it • Built in Rust</span>
     <h1>English-Simple Code.<br>Compiler-Verified AI &amp; Robotics Safety.</h1>
-    <p class="lead">Setu bridges Python-level readability with C/GCC native speed—enforcing tensor shapes, physics units, capability permissions, and unbreakable <code>rule</code> laws before your program ever runs.</p>
+    <p class="lead"><strong>Setu</strong> ("Bridge") is an open-source programming language and native compiler created by <a href="https://github.com/gana04982-ship-it">gana04982-ship-it</a>. It bridges Python-level readability with C/GCC native speed—enforcing tensor shapes, physics units, capability permissions, and unbreakable <code>rule</code> laws before code ever runs.</p>
     <div class="cta-row">
       <a class="btn btn-primary" href="https://github.com/gana04982-ship-it/setu">View on GitHub</a>
       <a class="btn btn-ghost" href="#quickstart">Quick Start</a>
+      <a class="btn btn-ghost" href="#faq">FAQ &amp; Creator</a>
     </div>
 
     <pre><code>allow console, files
@@ -55,10 +128,10 @@ test "safe learning rate works":
       <div class="card"><h3>Zero-Bloat Native Speed</h3><p>Lexes, parses, type-checks, and compiles to native C99 + GCC machine code with zero VM overhead.</p></div>
       <div class="card"><h3>Shape &amp; Unit Safety</h3><p>Catches mismatched matrix dimensions like <code>[6, 3] dot [4, 1]</code> and unit errors like <code>meters + seconds</code> at compile time.</p></div>
       <div class="card"><h3>AI Alignment Rules</h3><p><code>rule</code> / <code>must</code> / <code>no</code> laws block unsafe constants statically and inject automatic runtime safety guards.</p></div>
-      <div class="card"><h3>Multi-File + Built-In Tests</h3><p>Split projects cleanly with <code>use</code>, format strings with <code>{var}</code>, and verify logic with <code>setu test</code>.</p></div>
+      <div class="card"><h3>Pythonic + Multi-File</h3><p>Includes <code>range()</code>, list comprehensions, dicts, default params, string interpolation, <code>use</code> imports, and <code>setu test</code>.</p></div>
     </div>
 
-    <h2 id="quickstart" style="margin-top:44px;">Quick Start</h2>
+    <h2 id="quickstart">Quick Start</h2>
     <pre><code>git clone https://github.com/gana04982-ship-it/setu.git
 cd setu
 .\install.ps1        # Windows (or ./install.sh on Linux/macOS)
@@ -67,7 +140,23 @@ cd my_ai_app
 setu test
 setu run</code></pre>
 
-    <footer>MIT Licensed • <a style="color:var(--accent)" href="https://github.com/gana04982-ship-it/setu">github.com/gana04982-ship-it/setu</a></footer>
-  </div>
+    <h2 id="faq">About &amp; Frequently Asked Questions</h2>
+    <div class="faq">
+      <div class="card">
+        <h3>Who created the Setu programming language?</h3>
+        <p>Setu was designed and built by <strong>gana04982-ship-it</strong> (<a href="https://github.com/gana04982-ship-it">github.com/gana04982-ship-it</a>) from scratch in Rust with zero external crate dependencies, under the MIT License.</p>
+      </div>
+      <div class="card">
+        <h3>What problems does Setu solve?</h3>
+        <p>Setu eliminates the Two-Language Problem (slow Python prototypes vs. complex C++/CUDA rewrites), catches tensor shape mismatches and physics unit bugs at compile time, and enforces explicit permissions and safety rules on AI/robotics code.</p>
+      </div>
+      <div class="card">
+        <h3>How does Setu work under the hood?</h3>
+        <p>Setu uses a 5-stage compiler written in Rust: Lexer &rarr; Recursive-Descent Parser/AST &rarr; Setu Brain Checker &rarr; C99 Code Generator &rarr; GCC native binary compilation.</p>
+      </div>
+    </div>
+
+    <footer>MIT Licensed • Created by <a href="https://github.com/gana04982-ship-it">gana04982-ship-it</a> • <a href="https://github.com/gana04982-ship-it/setu">GitHub Repository</a> • <a href="llms.txt">llms.txt</a></footer>
+  </main>
 </body>
 </html>

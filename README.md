@@ -3,6 +3,9 @@
 [![Setu Compiler CI](https://github.com/gana04982-ship-it/setu/actions/workflows/ci.yml/badge.svg)](https://github.com/gana04982-ship-it/setu/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
 
+**Website:** https://gana04982-ship-it.github.io/setu/  
+**Creator:** [gana04982-ship-it](https://github.com/gana04982-ship-it)
+
 **Setu** ("Bridge") is an English-simple, statically verified programming language and compiler built from scratch in **Rust** (zero external crate dependencies) that compiles down to native machine code via **C99 + GCC**.
 
 It solves the **Two-Language Problem** (Python readability vs. C/Rust speed) while introducing compiler-enforced **AI safety laws**, **physics unit checking**, **compile-time tensor shape verification**, **capability sandboxing**, **built-in unit testing**, and **multi-file imports**.
@@ -92,6 +95,11 @@ setu new my_ai_app
 cd my_ai_app
 setu test
 setu run
+```
+
+### Install VS Code Extension (`setu-language`)
+```powershell
+code --install-extension editors\vscode-setu\setu-language-0.1.0.vsix
 ```
 
 ### All CLI Commands

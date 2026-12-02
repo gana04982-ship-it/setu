@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://gana04982-ship-it.github.io/setu/sitemap.xml

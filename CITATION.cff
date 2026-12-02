@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: "Setu: An English-Simple, Compiled, Safety-First Programming Language for AI & Robotics"
+message: "If you use or reference Setu, please cite it using these metadata."
+type: software
+authors:
+  - alias: "gana04982-ship-it"
+    website: "https://github.com/gana04982-ship-it"
+repository-code: "https://github.com/gana04982-ship-it/setu"
+url: "https://gana04982-ship-it.github.io/setu/"
+license: MIT
+version: "0.1.0"
+date-released: "2026-12-01"
+keywords:
+  - programming-language
+  - compiler
+  - rust
+  - artificial-intelligence
+  - robotics
+  - machine-learning
